@@ -1,0 +1,46 @@
+stages:
+  - validate
+  - test
+  - package
+
+variables:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  TF_IN_AUTOMATION: "true"
+
+python-tests:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - pip install pytest
+    - python -m pytest -q
+
+terraform-format:
+  stage: validate
+  image: hashicorp/terraform:1.10
+  script:
+    - terraform -chdir=infra fmt -recursive
+
+terraform-validate:
+  stage: validate
+  image: hashicorp/terraform:1.10
+  script:
+    - terraform -chdir=infra init -backend=false
+    - terraform -chdir=infra validate
+
+helm-lint:
+  stage: validate
+  image: alpine/helm:3.17.1
+  script:
+    - helm lint platform/helm/platform-api
+
+container-build:
+  stage: package
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  script:
+    - docker build -f platform/app/Dockerfile -t platform-api:$CI_COMMIT_SHORT_SHA platform/app
